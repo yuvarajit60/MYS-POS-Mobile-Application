@@ -29,6 +29,15 @@ public class InvalidCancelEntryException : Exception
 /// SALESORDERDETID, which already identifies the product) before marking
 /// those rows cancelled, making that product pending again for a future
 /// delivery against the same Sales Order.
+///
+/// Sales is the other special case: it has no DELIVERYQTY of its own to
+/// reverse, but SalesEntryService.CreateAsync stamped ISSALES = 1 and
+/// SALESID on whichever Delivery/Trip Entry source became this Sales
+/// entry (so it couldn't be converted twice) — cancelling undoes that
+/// stamp on both tables (only one ever matches, since each Sales entry
+/// comes from exactly one source), making the source selectable again.
+/// A desktop-created Sales entry (via sp_SalesOrderTosales) has no such
+/// source to unstamp, so this is a no-op for those.
 /// </summary>
 public class CancelEntryService : ICancelEntryService
 {
@@ -36,6 +45,7 @@ public class CancelEntryService : ICancelEntryService
     public const string TripEntryType = "Trip Entry";
     public const string DeliveryType = "Delivery";
     public const string PaymentType = "Payment";
+    public const string SalesType = "Sales";
 
     private readonly ISqlConnectionFactory _connectionFactory;
 
@@ -98,6 +108,17 @@ public class CancelEntryService : ICancelEntryService
                   AND CAST(PD.PAYMENTDATE AS DATE) BETWEEN @FromDate AND @ToDate
                   AND (@CustomerId IS NULL OR PD.CUSTOMERID = @CustomerId)
                 ORDER BY PD.PAYMENTDATE DESC, PD.PAYMENTNO DESC
+                """,
+                parameters),
+
+            SalesType => await connection.QueryAsync<CancelEntryOptionDto>(
+                """
+                SELECT ENTRYNO AS EntryNo, ISNULL(CUSTOMERNAME, '') AS CustomerName, ENTRYDATE AS EntryDate, NETAMOUNT AS TotalAmount
+                FROM SALES
+                WHERE LOCATIONID = @LocationId AND CANCEL = 0
+                  AND CAST(ENTRYDATE AS DATE) BETWEEN @FromDate AND @ToDate
+                  AND (@CustomerId IS NULL OR CUSTOMERID = @CustomerId)
+                ORDER BY ENTRYDATE DESC, ENTRYNO DESC
                 """,
                 parameters),
 
@@ -174,6 +195,37 @@ public class CancelEntryService : ICancelEntryService
                     WHERE PAYMENTNO = @EntryNo AND LOCATIONID = @LocationId AND (CANCEL IS NULL OR CANCEL = 0)
                     """,
                     new { request.EntryNo, LocationId = locationId, UserId = userId, request.CancelDate, request.Remarks },
+                    transaction);
+                break;
+
+            case SalesType:
+                var salesId = await connection.ExecuteScalarAsync<int?>(
+                    "SELECT SALESID FROM SALES WHERE ENTRYNO = @EntryNo AND LOCATIONID = @LocationId AND CANCEL = 0",
+                    new { request.EntryNo, LocationId = locationId },
+                    transaction);
+
+                if (salesId is null)
+                {
+                    rowsAffected = 0;
+                    break;
+                }
+
+                rowsAffected = await connection.ExecuteAsync(
+                    """
+                    UPDATE SALES
+                    SET CANCEL = 1, CANCELUSERID = @UserId, CANCELDATETIME = @CancelDate, CANCELREMARKS = @Remarks
+                    WHERE SALESID = @SalesId
+                    """,
+                    new { SalesId = salesId, UserId = userId, request.CancelDate, request.Remarks },
+                    transaction);
+
+                await connection.ExecuteAsync(
+                    "UPDATE DELIVERY_DETAILS SET ISSALES = 0, SALESID = NULL WHERE SALESID = @SalesId",
+                    new { SalesId = salesId },
+                    transaction);
+                await connection.ExecuteAsync(
+                    "UPDATE TRIPENTRY SET ISSALES = 0, SALESID = NULL WHERE SALESID = @SalesId",
+                    new { SalesId = salesId },
                     transaction);
                 break;
 

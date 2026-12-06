@@ -6,16 +6,18 @@ import '../services/cancel_entry_service.dart';
 import '../services/customer_service.dart';
 import 'widgets/search_picker_sheet.dart';
 
-const List<String> cancelEntryTransactionTypes = ['Sales Order', 'Trip Entry', 'Delivery', 'Payment'];
+const List<String> cancelEntryTransactionTypes = ['Sales Order', 'Trip Entry', 'Delivery', 'Payment', 'Sales'];
 
-/// Cancels an existing Sales Order/Trip Entry/Delivery/Payment entry.
+/// Cancels an existing Sales Order/Trip Entry/Delivery/Payment/Sales entry.
 /// Transaction Type + From/To Date (and an optional Customer) filter a grid
 /// of matching entries (Customer/Entry No/Entry Date/Total Amount); tapping
 /// a row asks for a Cancel Date + Remarks, then cancels it. Cancelling a
-/// Delivery is the special case — the backend also reverses that
-/// delivery's lines back out of SALESORDER_DETAILS.DELIVERYQTY (see
-/// CancelEntryService on the API side), making that product pending again
-/// for a future delivery.
+/// Delivery is a special case — the backend also reverses that delivery's
+/// lines back out of SALESORDER_DETAILS.DELIVERYQTY, making that product
+/// pending again for a future delivery. Cancelling a Sales entry is
+/// another — it un-links whichever Delivery/Trip Entry became it, making
+/// that source selectable again in Sales Entry (see CancelEntryService on
+/// the API side for both).
 class CreateCancelEntryScreen extends StatefulWidget {
   const CreateCancelEntryScreen({super.key});
 
@@ -266,6 +268,13 @@ class _CancelConfirmDialogState extends State<_CancelConfirmDialog> {
             const SizedBox(height: 8),
             const Text(
               'This will also reverse the delivered quantity back to pending for its products.',
+              style: TextStyle(color: Colors.red, fontSize: 12),
+            ),
+          ],
+          if (widget.transactionType == 'Sales') ...[
+            const SizedBox(height: 8),
+            const Text(
+              'This will also un-link its source Delivery/Trip Entry, making it selectable again in Sales Entry.',
               style: TextStyle(color: Colors.red, fontSize: 12),
             ),
           ],

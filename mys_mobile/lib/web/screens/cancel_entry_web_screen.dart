@@ -8,12 +8,13 @@ import '../../services/customer_service.dart';
 import '../widgets/web_search_picker.dart';
 import '../web_toast.dart';
 
-const List<String> _cancelEntryTransactionTypes = ['Sales Order', 'Trip Entry', 'Delivery', 'Payment'];
+const List<String> _cancelEntryTransactionTypes = ['Sales Order', 'Trip Entry', 'Delivery', 'Payment', 'Sales'];
 
 /// Web equivalent of create_cancel_entry_screen.dart (mobile) — filters by
 /// Transaction Type + date range (+ optional Customer), then cancels a
 /// matching entry with a Cancel Date + Remarks. See mobile's version for
-/// why cancelling a Delivery is a special case (reverses DELIVERYQTY).
+/// why cancelling a Delivery or a Sales entry is a special case (reverses
+/// DELIVERYQTY, or un-links the source Delivery/Trip Entry, respectively).
 class CancelEntryWebScreen extends StatefulWidget {
   const CancelEntryWebScreen({super.key});
 
@@ -283,6 +284,13 @@ class _CancelConfirmDialogState extends State<_CancelConfirmDialog> {
               const SizedBox(height: 8),
               const Text(
                 'This will also reverse the delivered quantity back to pending for its products.',
+                style: TextStyle(color: Colors.red, fontSize: 12),
+              ),
+            ],
+            if (widget.transactionType == 'Sales') ...[
+              const SizedBox(height: 8),
+              const Text(
+                'This will also un-link its source Delivery/Trip Entry, making it selectable again in Sales Entry.',
                 style: TextStyle(color: Colors.red, fontSize: 12),
               ),
             ],
