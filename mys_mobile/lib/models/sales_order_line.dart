@@ -1,21 +1,21 @@
 import 'product.dart';
 
-/// A row in the sales-order line-items grid. Qty, MRP, and Rate are all
-/// mutable and kept in sync by whichever the rep edits last: MRP is
-/// tax-inclusive, Rate is tax-exclusive (MRP / (1 + GST%)), so editing
-/// either one recomputes the other from the product's own GST%. Both
-/// default from [Product.rate], which is actually PRODUCT.MRP.
+/// A row in the sales-order line-items grid. MRP and Rate are both resolved
+/// from Rate Setup (customer override, else general setup, else
+/// PRODUCT.MRP — see ProductService.SearchAsync) and shown read-only in the
+/// UI; [updateFromMrp]/[updateFromRate] still exist only so the screen can
+/// re-resolve a line's price when the selected customer changes after the
+/// line was added. MRP is tax-inclusive, Rate is tax-exclusive
+/// (MRP / (1 + GST%)) — updating either recomputes the other from the
+/// product's own GST%. Both default from [Product.rate].
 ///
-/// [discountEnabled] swaps the Rate field for a flat Discount Amount
-/// (tax-exclusive, subtracted from Rate x Qty before tax) — Rate itself
-/// stops being rep-editable while a discount is active and just tracks
-/// MRP as usual. Disabling the discount reverts to the undiscounted
-/// calculation (discountAmount is reset to 0, matching pre-discount
-/// behavior exactly since a zero discount is a no-op).
+/// [discountEnabled]/[discountAmount] are vestigial — the manual per-line
+/// Discount control was removed once Rate Setup could carry its own
+/// discount, but the fields stay on the model (always false/0 going
+/// forward) since the save DTO/backend still accept them unchanged.
 ///
 /// TotalAmount is tax-inclusive (taxable value x qty, plus CGST/SGST on
-/// that amount) and, so long as Rate/MRP are left at their defaults and
-/// no discount is active, comes back out to MRP x qty.
+/// that amount) and comes back out to MRP x qty.
 class SalesOrderLine {
   final Product product;
   double qty;

@@ -12,8 +12,11 @@ class ProductServiceException implements Exception {
 }
 
 class ProductService {
-  Future<List<Product>> search(String query) async {
-    final response = await ApiClient.instance.dio.get('/api/products', queryParameters: {'search': query});
+  Future<List<Product>> search(String query, {int? customerId}) async {
+    final response = await ApiClient.instance.dio.get('/api/products', queryParameters: {
+      'search': query,
+      'customerId': ?customerId,
+    });
     return (response.data as List).map((e) => Product.fromJson(e as Map<String, dynamic>)).toList();
   }
 

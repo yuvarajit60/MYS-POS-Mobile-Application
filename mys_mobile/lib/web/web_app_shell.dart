@@ -18,7 +18,9 @@ import 'screens/income_expense_report_web_screen.dart';
 import 'screens/ledger_report_web_screen.dart';
 import 'screens/payment_entry_web_screen.dart';
 import 'screens/payment_report_web_screen.dart';
+import 'screens/customer_rate_setup_web_screen.dart';
 import 'screens/product_master_web_screen.dart';
+import 'screens/rate_setup_web_screen.dart';
 import 'screens/sales_entry_web_screen.dart';
 import 'screens/sales_order_entry_web_screen.dart';
 import 'screens/sales_order_report_web_screen.dart';
@@ -48,6 +50,8 @@ class WebAppShell extends StatefulWidget {
 enum _WebSection {
   home,
   product,
+  rateSetup,
+  customerRateSetup,
   customer,
   site,
   customerSiteMapping,
@@ -92,6 +96,8 @@ const Map<_WebSection, IconData> _sectionIcons = {
   _WebSection.paymentReport: Icons.payments_outlined,
   _WebSection.incomeExpenseReport: Icons.account_balance_wallet_outlined,
   _WebSection.product: Icons.inventory_2_outlined,
+  _WebSection.rateSetup: Icons.price_change_outlined,
+  _WebSection.customerRateSetup: Icons.price_change,
   _WebSection.customer: Icons.people_alt_outlined,
   _WebSection.site: Icons.location_on_outlined,
   _WebSection.customerSiteMapping: Icons.link_outlined,
@@ -107,6 +113,10 @@ String _titleFor(_WebSection section) {
       return 'Home';
     case _WebSection.product:
       return 'Product';
+    case _WebSection.rateSetup:
+      return 'Rate Setup';
+    case _WebSection.customerRateSetup:
+      return 'Customer Rate Setup';
     case _WebSection.customer:
       return 'Customer';
     case _WebSection.site:
@@ -214,6 +224,10 @@ class _WebAppShellState extends State<WebAppShell> {
         return const HomeWebScreen(key: ValueKey(_WebSection.home));
       case _WebSection.product:
         return const ProductMasterWebScreen(key: ValueKey(_WebSection.product));
+      case _WebSection.rateSetup:
+        return const RateSetupWebScreen(key: ValueKey(_WebSection.rateSetup));
+      case _WebSection.customerRateSetup:
+        return const CustomerRateSetupWebScreen(key: ValueKey(_WebSection.customerRateSetup));
       case _WebSection.customer:
         return const CustomerMasterWebScreen(key: ValueKey(_WebSection.customer));
       case _WebSection.site:
@@ -470,6 +484,22 @@ class _Sidebar extends StatelessWidget {
                     color: const Color(0xFF6C5CE7),
                     selected: selected == _WebSection.product,
                     onTap: () => onSelect(_WebSection.product),
+                  ),
+                  _NavItem(
+                    collapsed: collapsed,
+                    icon: Icons.price_change_outlined,
+                    label: 'Rate Setup',
+                    color: const Color(0xFF00B894),
+                    selected: selected == _WebSection.rateSetup,
+                    onTap: () => onSelect(_WebSection.rateSetup),
+                  ),
+                  _NavItem(
+                    collapsed: collapsed,
+                    icon: Icons.price_change,
+                    label: 'Customer Rate Setup',
+                    color: const Color(0xFFA29BFE),
+                    selected: selected == _WebSection.customerRateSetup,
+                    onTap: () => onSelect(_WebSection.customerRateSetup),
                   ),
                   _NavItem(
                     collapsed: collapsed,

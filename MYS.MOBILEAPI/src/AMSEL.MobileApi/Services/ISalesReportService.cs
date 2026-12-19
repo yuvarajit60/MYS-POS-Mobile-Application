@@ -16,6 +16,13 @@ public interface ISalesReportService
 /// consolidating Delivery/Trip Entry activity) — mirrors ReportService's
 /// Sales Order reports exactly, scoped to the caller's own location and
 /// excluding cancelled Sales entries.
+///
+/// SALES.CUSTOMERNAME is a name snapshot taken at creation time, but some
+/// desktop-created Sales rows (SALESORDERID = 0, not traceable back to any
+/// Delivery/Trip Entry source — confirmed live on db_ams_erp) leave it
+/// blank even though CUSTOMERID is populated correctly. Every query here
+/// falls back to a live join against dbo.CUSTOMER whenever the snapshot is
+/// blank, rather than trusting it alone.
 /// </summary>
 public class SalesReportService : ISalesReportService
 {
@@ -34,8 +41,10 @@ public class SalesReportService : ISalesReportService
         var rows = await connection.QueryAsync<SalesSummaryDto>(
             """
             SELECT S.SALESID AS SalesId, S.ENTRYNO AS EntryNo, S.ENTRYDATE AS EntryDate,
-                   ISNULL(S.CUSTOMERNAME, '') AS CustomerName, ISNULL(S.MOBILENO, '') AS MobileNo, S.NETAMOUNT AS NetAmount
+                   COALESCE(NULLIF(S.CUSTOMERNAME, ''), C.CUSTOMERNAME, '') AS CustomerName,
+                   ISNULL(S.MOBILENO, '') AS MobileNo, S.NETAMOUNT AS NetAmount
             FROM SALES S
+            LEFT JOIN CUSTOMER C ON C.CUSTOMERID = S.CUSTOMERID
             WHERE S.LOCATIONID = @LocationId
               AND S.CANCEL = 0
               AND CAST(S.ENTRYDATE AS DATE) BETWEEN @FromDate AND @ToDate
@@ -62,10 +71,13 @@ public class SalesReportService : ISalesReportService
 
         var header = await connection.QueryFirstOrDefaultAsync(
             """
-            SELECT SALESID, ENTRYNO, ENTRYDATE, ISNULL(CUSTOMERNAME, '') AS CUSTOMERNAME, ISNULL(MOBILENO, '') AS MOBILENO,
-                   TAXABLEVALUE, TOTALTAX, ROUNDOFF, NETAMOUNT
-            FROM SALES
-            WHERE SALESID = @SalesId AND LOCATIONID = @LocationId
+            SELECT S.SALESID, S.ENTRYNO, S.ENTRYDATE,
+                   COALESCE(NULLIF(S.CUSTOMERNAME, ''), C.CUSTOMERNAME, '') AS CUSTOMERNAME,
+                   ISNULL(S.MOBILENO, '') AS MOBILENO,
+                   S.TAXABLEVALUE, S.TOTALTAX, S.ROUNDOFF, S.NETAMOUNT
+            FROM SALES S
+            LEFT JOIN CUSTOMER C ON C.CUSTOMERID = S.CUSTOMERID
+            WHERE S.SALESID = @SalesId AND S.LOCATIONID = @LocationId
             """,
             new { SalesId = salesId, LocationId = locationId });
 

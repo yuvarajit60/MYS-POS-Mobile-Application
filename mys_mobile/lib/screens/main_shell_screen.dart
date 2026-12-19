@@ -13,11 +13,13 @@ import 'income_expense_report_screen.dart';
 import 'ledger_report_screen.dart';
 import 'login_screen.dart';
 import 'manage_areas_screen.dart';
+import 'manage_customer_rate_setup_screen.dart';
 import 'manage_customer_site_mappings_screen.dart';
 import 'manage_customers_screen.dart';
 import 'manage_employees_screen.dart';
 import 'manage_heads_screen.dart';
 import 'manage_products_screen.dart';
+import 'manage_rate_setup_screen.dart';
 import 'manage_sites_screen.dart';
 import 'manage_vehicle_mappings_screen.dart';
 import 'payment_report_screen.dart';
@@ -132,6 +134,16 @@ class _MainShellScreenState extends State<MainShellScreen> {
           icon: Icons.inventory_2_outlined,
           label: 'Product',
           onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ManageProductsScreen())),
+        ),
+        ActionItem(
+          icon: Icons.price_change_outlined,
+          label: 'Rate Setup',
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ManageRateSetupScreen())),
+        ),
+        ActionItem(
+          icon: Icons.price_change,
+          label: 'Customer Rate Setup',
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ManageCustomerRateSetupScreen())),
         ),
         ActionItem(
           icon: Icons.people_alt_outlined,

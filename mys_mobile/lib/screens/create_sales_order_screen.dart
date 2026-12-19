@@ -55,6 +55,22 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
       _selectedCustomer = customer;
       _selectedSite = null;
     });
+    await _refreshLineRatesForCustomer();
+  }
+
+  /// Switching customers can change which Rate Setup override applies to
+  /// already-added lines — re-resolve each one by searching its exact
+  /// product name (product names are enforced unique) with the new
+  /// customer's id, same as a fresh product pick would.
+  Future<void> _refreshLineRatesForCustomer() async {
+    if (_lines.isEmpty) return;
+    final customerId = _selectedCustomer?.customerId;
+    for (final line in List.of(_lines)) {
+      final results = await _productService.search(line.product.productName, customerId: customerId);
+      final matches = results.where((p) => p.productId == line.product.productId);
+      if (matches.isEmpty || !mounted) continue;
+      setState(() => line.updateFromMrp(matches.first.rate));
+    }
   }
 
   /// Sites already mapped to the selected customer come first, followed by
@@ -138,9 +154,9 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
     final product = await showSearchPicker<Product>(
       context: context,
       title: 'Search product',
-      search: _productService.search,
+      search: (query) => _productService.search(query, customerId: _selectedCustomer!.customerId),
       itemLabel: (p) => p.productName,
-      itemSubtitle: (p) => 'MRP: ${p.rate.toStringAsFixed(2)}',
+      itemSubtitle: (p) => 'Rate: ${p.rate.toStringAsFixed(2)}',
       addNewLabel: 'Add New Product',
       onAddNew: (context) => Navigator.of(context).push<Product>(
         MaterialPageRoute(builder: (_) => const ProductFormScreen()),
@@ -160,22 +176,6 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
 
   void _onQtyChanged(int index, double newQty) {
     setState(() => _lines[index].qty = newQty);
-  }
-
-  void _onMrpChanged(int index, double newMrp) {
-    setState(() => _lines[index].updateFromMrp(newMrp));
-  }
-
-  void _onRateChanged(int index, double newRate) {
-    setState(() => _lines[index].updateFromRate(newRate));
-  }
-
-  void _onDiscountToggled(int index, bool enabled) {
-    setState(() => _lines[index].setDiscountEnabled(enabled));
-  }
-
-  void _onDiscountChanged(int index, double newDiscount) {
-    setState(() => _lines[index].updateFromDiscount(newDiscount));
   }
 
   void _onDeleteLine(int index) {
@@ -264,10 +264,6 @@ class _CreateSalesOrderScreenState extends State<CreateSalesOrderScreen> {
             LineItemsGrid(
               lines: _lines,
               onQtyChanged: _onQtyChanged,
-              onMrpChanged: _onMrpChanged,
-              onRateChanged: _onRateChanged,
-              onDiscountToggled: _onDiscountToggled,
-              onDiscountChanged: _onDiscountChanged,
               onDelete: _onDeleteLine,
             ),
             const Divider(),

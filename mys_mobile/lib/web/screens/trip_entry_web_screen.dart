@@ -89,6 +89,22 @@ class _TripEntryWebScreenState extends State<TripEntryWebScreen> {
       _selectedCustomer = customer;
       _selectedSite = null;
     });
+    await _refreshLineRatesForCustomer();
+  }
+
+  /// Switching customers can change which Rate Setup override applies to
+  /// already-added lines — re-resolve each one by searching its exact
+  /// product name (product names are enforced unique) with the new
+  /// customer's id, same as a fresh product pick would.
+  Future<void> _refreshLineRatesForCustomer() async {
+    if (_lines.isEmpty) return;
+    final customerId = _selectedCustomer?.customerId;
+    for (final line in List.of(_lines)) {
+      final results = await _productService.search(line.product.productName, customerId: customerId);
+      final matches = results.where((p) => p.productId == line.product.productId);
+      if (matches.isEmpty || !mounted) continue;
+      setState(() => line.rate = matches.first.rate);
+    }
   }
 
   /// Sites already mapped to the selected customer come first, followed by
@@ -175,9 +191,9 @@ class _TripEntryWebScreenState extends State<TripEntryWebScreen> {
     final product = await showWebSearchPicker<Product>(
       context: context,
       title: 'Search product',
-      search: _productService.search,
+      search: (query) => _productService.search(query, customerId: _selectedCustomer?.customerId),
       itemLabel: (p) => p.productName,
-      itemSubtitle: (p) => 'MRP: ${p.rate.toStringAsFixed(2)}',
+      itemSubtitle: (p) => 'Rate: ${p.rate.toStringAsFixed(2)}',
     );
     if (product == null) return;
 
@@ -253,8 +269,6 @@ class _TripEntryWebScreenState extends State<TripEntryWebScreen> {
   double _roundToHundredth(double value) => (value * 100).round() / 100;
 
   void _onQtyChanged(int index, double newQty) => setState(() => _lines[index].qty = newQty);
-
-  void _onRateChanged(int index, double newRate) => setState(() => _lines[index].rate = newRate);
 
   void _onDeleteLine(int index) => setState(() => _lines.removeAt(index));
 
@@ -422,7 +436,6 @@ class _TripEntryWebScreenState extends State<TripEntryWebScreen> {
                       onMeterStartChanged: _onMeterStartChanged,
                       onMeterCloseChanged: _onMeterCloseChanged,
                       onQtyChanged: _onQtyChanged,
-                      onRateChanged: _onRateChanged,
                       onDelete: _onDeleteLine,
                     ),
                     const Divider(),

@@ -60,6 +60,8 @@ builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<ILedgerService, LedgerService>();
 builder.Services.AddScoped<IPaymentReportService, PaymentReportService>();
 builder.Services.AddScoped<ICancelEntryService, CancelEntryService>();
+builder.Services.AddScoped<IRateSetupService, RateSetupService>();
+builder.Services.AddScoped<ICustomerRateSetupService, CustomerRateSetupService>();
 builder.Services.AddScoped<ISalesEntryService, SalesEntryService>();
 builder.Services.AddScoped<ISalesReportService, SalesReportService>();
 builder.Services.AddScoped<IIncomeExpenseService, IncomeExpenseService>();

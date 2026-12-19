@@ -10,10 +10,12 @@ enum MeterOrHours {
   const MeterOrHours(this.id);
 }
 
-/// A row in the trip-entry line-items grid. Qty and Rate are both mutable —
-/// Rate defaults to the product's MRP but is editable per line, same
-/// convention as SalesOrderLine. Only one of (timeStart/timeClose) or
-/// (meterStart/meterClose) is active at a time, based on [meterOrHours].
+/// A row in the trip-entry line-items grid. Rate is resolved from Rate
+/// Setup (see Product.rate / ProductService.SearchAsync) and shown
+/// read-only in the UI; it stays a mutable field only so the screen can
+/// re-resolve it when the selected customer changes after the line was
+/// added. Only one of (timeStart/timeClose) or (meterStart/meterClose) is
+/// active at a time, based on [meterOrHours].
 class TripEntryLine {
   final Product product;
   MeterOrHours meterOrHours;

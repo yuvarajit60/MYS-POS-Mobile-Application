@@ -3,6 +3,7 @@ namespace AMSEL.MobileApi.Data.Dto;
 public record ProductDto(
     int ProductId,
     string ProductName,
+    decimal Mrp,
     decimal Rate,
     decimal SalesCgstPercentage,
     decimal SalesSgstPercentage);

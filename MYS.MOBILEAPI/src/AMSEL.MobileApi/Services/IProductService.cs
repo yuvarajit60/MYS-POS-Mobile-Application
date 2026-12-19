@@ -6,7 +6,7 @@ namespace AMSEL.MobileApi.Services;
 
 public interface IProductService
 {
-    Task<IReadOnlyList<ProductDto>> SearchAsync(string? search);
+    Task<IReadOnlyList<ProductDto>> SearchAsync(string? search, int? customerId = null);
     Task<ProductDetailDto?> GetByIdAsync(int productId);
     Task<ProductDto> CreateAsync(CreateProductRequest request, string username, int locationId, int userId, int employeeId);
     Task<ProductDto> UpdateAsync(int productId, UpdateProductRequest request, string username, int userId, int employeeId);
@@ -34,24 +34,42 @@ public class ProductService : IProductService
         _connectionFactory = connectionFactory;
     }
 
-    public async Task<IReadOnlyList<ProductDto>> SearchAsync(string? search)
+    /// <summary>
+    /// Rate resolution (Rate Setup feature): COALESCE(today's customer
+    /// override, today's general rate setup, PRODUCT.MRP). Both rate-setup
+    /// tables can hold multiple date-ranged rows per product (even
+    /// overlapping-looking ones across time), but only one can ever be
+    /// valid "today" per (customer, product) thanks to the overlap check in
+    /// RateSetupService/CustomerRateSetupService, so TOP 1 is safe here.
+    /// </summary>
+    public async Task<IReadOnlyList<ProductDto>> SearchAsync(string? search, int? customerId = null)
     {
         using var connection = _connectionFactory.CreateConnection();
         var like = $"%{search}%";
         var rows = await connection.QueryAsync<ProductDto>(
             """
             SELECT TOP 50
-                   PRODUCTID AS ProductId,
-                   PRODUCTNAME AS ProductName,
-                   MRP AS Rate,
-                   SALESCGSTPERCENTAGE AS SalesCgstPercentage,
-                   SALESSGSTPERCENTAGE AS SalesSgstPercentage
-            FROM PRODUCT
-            WHERE STATUS = 1
-              AND (@Search IS NULL OR PRODUCTNAME LIKE @Like)
-            ORDER BY PRODUCTNAME
+                   P.PRODUCTID AS ProductId,
+                   P.PRODUCTNAME AS ProductName,
+                   P.MRP AS Mrp,
+                   COALESCE(
+                       (SELECT TOP 1 CRS.RATE FROM CUSTOMER_RATE_SETUP CRS
+                        WHERE CRS.PRODUCTID = P.PRODUCTID AND CRS.CUSTOMERID = @CustomerId AND CRS.STATUS = 1
+                          AND CRS.STARTDATE <= CAST(GETDATE() AS DATE) AND ISNULL(CRS.ENDDATE, '9999-12-31') >= CAST(GETDATE() AS DATE)
+                        ORDER BY CRS.STARTDATE DESC),
+                       (SELECT TOP 1 RS.RATE FROM PRODUCT_RATE_SETUP RS
+                        WHERE RS.PRODUCTID = P.PRODUCTID AND RS.STATUS = 1
+                          AND RS.STARTDATE <= CAST(GETDATE() AS DATE) AND ISNULL(RS.ENDDATE, '9999-12-31') >= CAST(GETDATE() AS DATE)
+                        ORDER BY RS.STARTDATE DESC),
+                       P.MRP) AS Rate,
+                   P.SALESCGSTPERCENTAGE AS SalesCgstPercentage,
+                   P.SALESSGSTPERCENTAGE AS SalesSgstPercentage
+            FROM PRODUCT P
+            WHERE P.STATUS = 1
+              AND (@Search IS NULL OR P.PRODUCTNAME LIKE @Like)
+            ORDER BY P.PRODUCTNAME
             """,
-            new { Search = search, Like = like });
+            new { Search = search, Like = like, CustomerId = customerId });
 
         return rows.ToList();
     }
@@ -151,7 +169,7 @@ public class ProductService : IProductService
 
         transaction.Commit();
 
-        return new ProductDto(productId, request.ProductName, request.Mrp, cgst, sgst);
+        return new ProductDto(productId, request.ProductName, request.Mrp, request.Mrp, cgst, sgst);
     }
 
     private record CurrentProductDetail(decimal RetailRate, decimal PurchaseRate);
@@ -261,7 +279,7 @@ public class ProductService : IProductService
 
         transaction.Commit();
 
-        return new ProductDto(productId, request.ProductName, request.Mrp, cgst, sgst);
+        return new ProductDto(productId, request.ProductName, request.Mrp, request.Mrp, cgst, sgst);
     }
 
     /// <summary>Soft delete (STATUS=0) — historical SALESORDER_DETAILS rows still resolve the product name via LEFT JOIN, unaffected by this.</summary>

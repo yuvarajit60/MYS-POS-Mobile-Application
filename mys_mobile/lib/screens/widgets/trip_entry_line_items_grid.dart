@@ -4,7 +4,8 @@ import '../../models/trip_entry_line.dart';
 /// Read/edit grid for trip-entry line items. Mirrors LineItemsGrid's
 /// parent-owns-the-list pattern, but each row also has a Meter/Hours toggle
 /// (not from a table — see TripEntryLine) that switches which pair of
-/// fields is enabled, per the desktop Trip Entry screen's behavior.
+/// fields is enabled, per the desktop Trip Entry screen's behavior. Rate is
+/// resolved from Rate Setup and shown read-only, same as LineItemsGrid.
 class TripEntryLineItemsGrid extends StatefulWidget {
   final List<TripEntryLine> lines;
   final void Function(int index, MeterOrHours value) onMeterOrHoursChanged;
@@ -13,7 +14,6 @@ class TripEntryLineItemsGrid extends StatefulWidget {
   final void Function(int index, double value) onMeterStartChanged;
   final void Function(int index, double value) onMeterCloseChanged;
   final void Function(int index, double newQty) onQtyChanged;
-  final void Function(int index, double newRate) onRateChanged;
   final void Function(int index) onDelete;
 
   const TripEntryLineItemsGrid({
@@ -25,7 +25,6 @@ class TripEntryLineItemsGrid extends StatefulWidget {
     required this.onMeterStartChanged,
     required this.onMeterCloseChanged,
     required this.onQtyChanged,
-    required this.onRateChanged,
     required this.onDelete,
   });
 
@@ -231,15 +230,9 @@ class _TripEntryLineItemsGridState extends State<TripEntryLineItemsGrid> {
                 children: [
                   SizedBox(
                     width: 100,
-                    child: TextFormField(
-                      key: ValueKey('rate-${line.product.productId}-$index'),
-                      initialValue: line.rate.toStringAsFixed(2),
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    child: InputDecorator(
                       decoration: const InputDecoration(isDense: true, labelText: 'Rate'),
-                      onChanged: (value) {
-                        final parsed = double.tryParse(value);
-                        if (parsed != null && parsed >= 0) widget.onRateChanged(index, parsed);
-                      },
+                      child: Text(line.rate.toStringAsFixed(2)),
                     ),
                   ),
                   const SizedBox(width: 12),
