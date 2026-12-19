@@ -204,7 +204,7 @@ class _CreateTripEntryScreenState extends State<CreateTripEntryScreen> {
     final product = await showSearchPicker<Product>(
       context: context,
       title: 'Search product',
-      search: (query) => _productService.search(query, customerId: _selectedCustomer?.customerId),
+      search: (query) => _productService.search(query, customerId: _selectedCustomer?.customerId, isMachine: true),
       itemLabel: (p) => p.productName,
       itemSubtitle: (p) => 'Rate: ${p.rate.toStringAsFixed(2)}',
     );

@@ -6,7 +6,7 @@ namespace AMSEL.MobileApi.Services;
 
 public interface IProductService
 {
-    Task<IReadOnlyList<ProductDto>> SearchAsync(string? search, int? customerId = null);
+    Task<IReadOnlyList<ProductDto>> SearchAsync(string? search, int? customerId = null, bool? isMachine = null);
     Task<ProductDetailDto?> GetByIdAsync(int productId);
     Task<ProductDto> CreateAsync(CreateProductRequest request, string username, int locationId, int userId, int employeeId);
     Task<ProductDto> UpdateAsync(int productId, UpdateProductRequest request, string username, int userId, int employeeId);
@@ -42,7 +42,7 @@ public class ProductService : IProductService
     /// valid "today" per (customer, product) thanks to the overlap check in
     /// RateSetupService/CustomerRateSetupService, so TOP 1 is safe here.
     /// </summary>
-    public async Task<IReadOnlyList<ProductDto>> SearchAsync(string? search, int? customerId = null)
+    public async Task<IReadOnlyList<ProductDto>> SearchAsync(string? search, int? customerId = null, bool? isMachine = null)
     {
         using var connection = _connectionFactory.CreateConnection();
         var like = $"%{search}%";
@@ -63,13 +63,15 @@ public class ProductService : IProductService
                         ORDER BY RS.STARTDATE DESC),
                        P.MRP) AS Rate,
                    P.SALESCGSTPERCENTAGE AS SalesCgstPercentage,
-                   P.SALESSGSTPERCENTAGE AS SalesSgstPercentage
+                   P.SALESSGSTPERCENTAGE AS SalesSgstPercentage,
+                   P.ISMACHINE AS IsMachine
             FROM PRODUCT P
             WHERE P.STATUS = 1
               AND (@Search IS NULL OR P.PRODUCTNAME LIKE @Like)
+              AND (@IsMachine IS NULL OR P.ISMACHINE = @IsMachine)
             ORDER BY P.PRODUCTNAME
             """,
-            new { Search = search, Like = like, CustomerId = customerId });
+            new { Search = search, Like = like, CustomerId = customerId, IsMachine = isMachine });
 
         return rows.ToList();
     }
@@ -83,7 +85,8 @@ public class ProductService : IProductService
                    PR.PRODUCTGROUPID AS ProductGroupId, ISNULL(PG.PRODUCTGROUPNAME, '') AS ProductGroupName,
                    PR.BRANDID AS BrandId, ISNULL(BR.BRANDNAME, '') AS BrandName,
                    PR.TYPEID AS TypeId, ISNULL(TY.TYPENAME, '') AS TypeName,
-                   (PR.SALESCGSTPERCENTAGE + PR.SALESSGSTPERCENTAGE) AS SalesGstPercentage
+                   (PR.SALESCGSTPERCENTAGE + PR.SALESSGSTPERCENTAGE) AS SalesGstPercentage,
+                   PR.ISMACHINE AS IsMachine
             FROM PRODUCT PR
             LEFT JOIN PRODUCTGROUP PG ON PG.PRODUCTGROUPID = PR.PRODUCTGROUPID
             LEFT JOIN BRAND BR ON BR.BRANDID = PR.BRANDID
@@ -130,13 +133,13 @@ public class ProductService : IProductService
             """
             INSERT INTO PRODUCT
                 (PRODUCTNAME, PRINTNAME, PRODUCTGROUPID, BRANDID, TYPEID, UOMID, MRP,
-                 SALESCGSTPERCENTAGE, SALESSGSTPERCENTAGE, STATUS,
+                 SALESCGSTPERCENTAGE, SALESSGSTPERCENTAGE, STATUS, ISMACHINE,
                  LOCATIONID, CREATEDLOCATIONID, MODIFYEDLOCATIONID, CREATEDUSERID, LASTMODIFYEDUSERID,
                  USERCREATEDDATE, LASTMODIFYEDDATE, CREATEDEMPLOYEEID, MODIFYEDEMPLOYEEID)
             OUTPUT INSERTED.PRODUCTID
             VALUES
                 (@ProductName, @ProductName, @ProductGroupId, @BrandId, @TypeId, 1, @Mrp,
-                 @Cgst, @Sgst, 1,
+                 @Cgst, @Sgst, 1, @IsMachine,
                  @LocationId, @LocationId, @LocationId, @UserId, @UserId,
                  GETDATE(), GETDATE(), @EmployeeId, @EmployeeId)
             """,
@@ -147,6 +150,7 @@ public class ProductService : IProductService
                 request.BrandId,
                 request.TypeId,
                 request.Mrp,
+                request.IsMachine,
                 Cgst = cgst,
                 Sgst = sgst,
                 LocationId = locationId,
@@ -169,7 +173,7 @@ public class ProductService : IProductService
 
         transaction.Commit();
 
-        return new ProductDto(productId, request.ProductName, request.Mrp, request.Mrp, cgst, sgst);
+        return new ProductDto(productId, request.ProductName, request.Mrp, request.Mrp, cgst, sgst, request.IsMachine);
     }
 
     private record CurrentProductDetail(decimal RetailRate, decimal PurchaseRate);
@@ -206,7 +210,7 @@ public class ProductService : IProductService
             UPDATE PRODUCT
             SET PRODUCTNAME = @ProductName, PRINTNAME = @ProductName, MRP = @Mrp,
                 PRODUCTGROUPID = @ProductGroupId, BRANDID = @BrandId, TYPEID = @TypeId,
-                SALESCGSTPERCENTAGE = @Cgst, SALESSGSTPERCENTAGE = @Sgst,
+                SALESCGSTPERCENTAGE = @Cgst, SALESSGSTPERCENTAGE = @Sgst, ISMACHINE = @IsMachine,
                 LASTMODIFYEDUSERID = @UserId, LASTMODIFYEDDATE = GETDATE(), MODIFYEDEMPLOYEEID = @EmployeeId
             WHERE PRODUCTID = @ProductId AND STATUS = 1
             """,
@@ -218,6 +222,7 @@ public class ProductService : IProductService
                 request.ProductGroupId,
                 request.BrandId,
                 request.TypeId,
+                request.IsMachine,
                 Cgst = cgst,
                 Sgst = sgst,
                 UserId = userId,
@@ -279,7 +284,7 @@ public class ProductService : IProductService
 
         transaction.Commit();
 
-        return new ProductDto(productId, request.ProductName, request.Mrp, request.Mrp, cgst, sgst);
+        return new ProductDto(productId, request.ProductName, request.Mrp, request.Mrp, cgst, sgst, request.IsMachine);
     }
 
     /// <summary>Soft delete (STATUS=0) — historical SALESORDER_DETAILS rows still resolve the product name via LEFT JOIN, unaffected by this.</summary>

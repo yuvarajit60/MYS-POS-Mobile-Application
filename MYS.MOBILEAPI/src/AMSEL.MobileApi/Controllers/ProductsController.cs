@@ -19,8 +19,8 @@ public class ProductsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<ProductDto>>> Search([FromQuery] string? search, [FromQuery] int? customerId)
-        => Ok(await _productService.SearchAsync(search, customerId));
+    public async Task<ActionResult<IReadOnlyList<ProductDto>>> Search([FromQuery] string? search, [FromQuery] int? customerId, [FromQuery] bool? isMachine)
+        => Ok(await _productService.SearchAsync(search, customerId, isMachine));
 
     [HttpGet("{productId:int}")]
     public async Task<ActionResult<ProductDetailDto>> GetById(int productId)

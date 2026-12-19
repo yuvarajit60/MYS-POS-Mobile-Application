@@ -1,6 +1,5 @@
 import 'package:dio/dio.dart';
 import '../core/api_client.dart';
-import '../models/product.dart';
 import '../models/rate_setup.dart';
 
 class RateSetupServiceException implements Exception {
@@ -9,59 +8,28 @@ class RateSetupServiceException implements Exception {
 }
 
 class RateSetupService {
-  Future<List<RateSetup>> search(String query) async {
+  Future<List<RateSetupRow>> searchAll(String query) async {
     final response = await ApiClient.instance.dio.get('/api/rate-setup', queryParameters: {'search': query});
-    return (response.data as List).map((e) => RateSetup.fromJson(e as Map<String, dynamic>)).toList();
+    return (response.data as List).map((e) => RateSetupRow.fromJson(e as Map<String, dynamic>)).toList();
   }
 
-  Future<RateSetup> create({
-    required Product product,
-    required double rate,
+  Future<RateSetupRow> upsert({
+    required int productId,
     double? discountPercentage,
     required DateTime startDate,
     DateTime? endDate,
+    required bool active,
   }) async {
     try {
-      final response = await ApiClient.instance.dio.post('/api/rate-setup', data: {
-        'productId': product.productId,
-        'rate': rate,
+      final response = await ApiClient.instance.dio.put('/api/rate-setup/$productId', data: {
         'discountPercentage': discountPercentage,
         'startDate': startDate.toIso8601String(),
         'endDate': endDate?.toIso8601String(),
+        'active': active,
       });
-      return RateSetup.fromJson(response.data as Map<String, dynamic>);
+      return RateSetupRow.fromJson(response.data as Map<String, dynamic>);
     } on DioException catch (e) {
       throw RateSetupServiceException(_messageFrom(e, 'Could not save the rate setup.'));
-    }
-  }
-
-  Future<RateSetup> update({
-    required int rateSetupId,
-    required Product product,
-    required double rate,
-    double? discountPercentage,
-    required DateTime startDate,
-    DateTime? endDate,
-  }) async {
-    try {
-      final response = await ApiClient.instance.dio.put('/api/rate-setup/$rateSetupId', data: {
-        'productId': product.productId,
-        'rate': rate,
-        'discountPercentage': discountPercentage,
-        'startDate': startDate.toIso8601String(),
-        'endDate': endDate?.toIso8601String(),
-      });
-      return RateSetup.fromJson(response.data as Map<String, dynamic>);
-    } on DioException catch (e) {
-      throw RateSetupServiceException(_messageFrom(e, 'Could not update the rate setup.'));
-    }
-  }
-
-  Future<void> delete(int rateSetupId) async {
-    try {
-      await ApiClient.instance.dio.delete('/api/rate-setup/$rateSetupId');
-    } on DioException catch (e) {
-      throw RateSetupServiceException(_messageFrom(e, 'Could not delete the rate setup.'));
     }
   }
 

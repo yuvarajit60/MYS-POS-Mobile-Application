@@ -1,21 +1,18 @@
 namespace AMSEL.MobileApi.Data.Dto;
 
-public record CustomerRateSetupDto(
-    int CustomerRateSetupId,
-    int CustomerId,
-    string CustomerName,
+/// <summary>One row per (customer, product) — Rate is always derived server-side from Mrp/DiscountPercentage, never posted by the client.</summary>
+public record CustomerRateSetupRowDto(
     int ProductId,
     string ProductName,
     decimal Mrp,
-    decimal Rate,
     decimal? DiscountPercentage,
+    decimal Rate,
     DateTime StartDate,
-    DateTime? EndDate);
+    DateTime? EndDate,
+    bool Active);
 
-public record UpsertCustomerRateSetupRequest(
-    int CustomerId,
-    int ProductId,
-    decimal Rate,
+public record UpsertCustomerRateSetupRowRequest(
     decimal? DiscountPercentage,
     DateTime StartDate,
-    DateTime? EndDate);
+    DateTime? EndDate,
+    bool Active);

@@ -9,6 +9,7 @@ class ProductDetail {
   final int typeId;
   final String typeName;
   final double salesGstPercentage;
+  final bool isMachine;
 
   ProductDetail({
     required this.productId,
@@ -21,6 +22,7 @@ class ProductDetail {
     required this.typeId,
     required this.typeName,
     required this.salesGstPercentage,
+    required this.isMachine,
   });
 
   factory ProductDetail.fromJson(Map<String, dynamic> json) => ProductDetail(
@@ -34,5 +36,6 @@ class ProductDetail {
         typeId: json['typeId'] as int,
         typeName: json['typeName'] as String? ?? '',
         salesGstPercentage: (json['salesGstPercentage'] as num).toDouble(),
+        isMachine: json['isMachine'] as bool,
       );
 }

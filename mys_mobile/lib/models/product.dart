@@ -9,6 +9,7 @@ class Product {
   final double rate;
   final double salesCgstPercentage;
   final double salesSgstPercentage;
+  final bool isMachine;
 
   Product({
     required this.productId,
@@ -17,6 +18,7 @@ class Product {
     required this.rate,
     required this.salesCgstPercentage,
     required this.salesSgstPercentage,
+    required this.isMachine,
   });
 
   factory Product.fromJson(Map<String, dynamic> json) => Product(
@@ -26,5 +28,6 @@ class Product {
         rate: (json['rate'] as num).toDouble(),
         salesCgstPercentage: (json['salesCgstPercentage'] as num).toDouble(),
         salesSgstPercentage: (json['salesSgstPercentage'] as num).toDouble(),
+        isMachine: json['isMachine'] as bool,
       );
 }

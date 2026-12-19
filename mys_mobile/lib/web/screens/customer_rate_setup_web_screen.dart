@@ -6,13 +6,12 @@ import '../../models/customer.dart';
 import '../../models/customer_rate_setup.dart';
 import '../../services/customer_rate_setup_service.dart';
 import '../../services/customer_service.dart';
-import '../widgets/customer_rate_setup_form_dialog.dart';
 import '../widgets/web_search_picker.dart';
 import '../web_toast.dart';
 
-/// Web-only Customer Rate Setup screen — pick a customer, then manage that
-/// customer's Rate Setup overrides, same search/table/dialog pattern as the
-/// other web masters. Same CustomerRateSetupService/model as mobile.
+/// Web-only Customer Rate Setup screen — pick a customer, then every
+/// product is listed as an editable table row scoped to that customer's
+/// overrides, same shape/edit-state pattern as RateSetupWebScreen.
 class CustomerRateSetupWebScreen extends StatefulWidget {
   const CustomerRateSetupWebScreen({super.key});
 
@@ -24,17 +23,26 @@ class _CustomerRateSetupWebScreenState extends State<CustomerRateSetupWebScreen>
   final _customerService = CustomerService();
   final _customerRateSetupService = CustomerRateSetupService();
   final _searchController = TextEditingController();
-  static final _dateFormat = DateFormat('dd-MMM-yyyy');
   Timer? _debounce;
+  static final _dateFormat = DateFormat('dd-MMM-yyyy');
 
   Customer? _selectedCustomer;
-  List<CustomerRateSetup> _results = [];
+  List<CustomerRateSetupRow> _rows = [];
   bool _loading = false;
+
+  final Map<int, TextEditingController> _discountControllers = {};
+  final Map<int, DateTime> _startDates = {};
+  final Map<int, DateTime?> _endDates = {};
+  final Map<int, bool> _actives = {};
+  final Set<int> _saving = {};
 
   @override
   void dispose() {
     _debounce?.cancel();
     _searchController.dispose();
+    for (final controller in _discountControllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -56,15 +64,32 @@ class _CustomerRateSetupWebScreenState extends State<CustomerRateSetupWebScreen>
     _debounce = Timer(const Duration(milliseconds: 300), () => _runSearch(value));
   }
 
+  void _resetEditStateFor(List<CustomerRateSetupRow> rows) {
+    for (final controller in _discountControllers.values) {
+      controller.dispose();
+    }
+    _discountControllers.clear();
+    _startDates.clear();
+    _endDates.clear();
+    _actives.clear();
+    for (final row in rows) {
+      _discountControllers[row.productId] = TextEditingController(text: row.discountPercentage?.toString());
+      _startDates[row.productId] = row.startDate;
+      _endDates[row.productId] = row.endDate;
+      _actives[row.productId] = row.active;
+    }
+  }
+
   Future<void> _runSearch(String query) async {
     final customer = _selectedCustomer;
     if (customer == null) return;
     setState(() => _loading = true);
     try {
-      final results = await _customerRateSetupService.search(customer.customerId, query);
+      final rows = await _customerRateSetupService.searchAll(customer.customerId, query);
       if (!mounted) return;
       setState(() {
-        _results = results;
+        _rows = rows;
+        _resetEditStateFor(rows);
         _loading = false;
       });
     } catch (_) {
@@ -73,46 +98,54 @@ class _CustomerRateSetupWebScreenState extends State<CustomerRateSetupWebScreen>
     }
   }
 
-  Future<void> _addNew() async {
-    final customer = _selectedCustomer;
-    if (customer == null) return;
-    final saved = await showDialog<bool>(context: context, builder: (_) => CustomerRateSetupFormDialog(customer: customer));
-    if (saved == true) _runSearch(_searchController.text);
+  double _rateFor(CustomerRateSetupRow row) {
+    final discount = double.tryParse(_discountControllers[row.productId]?.text.trim() ?? '');
+    if (discount == null) return row.mrp;
+    return row.mrp * (1 - discount / 100);
   }
 
-  Future<void> _edit(CustomerRateSetup rateSetup) async {
-    final customer = _selectedCustomer;
-    if (customer == null) return;
-    final saved = await showDialog<bool>(
+  Future<void> _pickStartDate(int productId) async {
+    final current = _startDates[productId] ?? DateTime.now();
+    final picked = await showDatePicker(
       context: context,
-      builder: (_) => CustomerRateSetupFormDialog(customer: customer, editing: rateSetup),
+      initialDate: current,
+      firstDate: DateTime(current.year - 5),
+      lastDate: DateTime(current.year + 5),
     );
-    if (saved == true) _runSearch(_searchController.text);
+    if (picked != null) setState(() => _startDates[productId] = picked);
   }
 
-  Future<void> _delete(CustomerRateSetup rateSetup) async {
-    final confirmed = await showDialog<bool>(
+  Future<void> _pickEndDate(int productId) async {
+    final current = _endDates[productId] ?? _startDates[productId] ?? DateTime.now();
+    final picked = await showDatePicker(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete rate setup?'),
-        content: Text('Delete the rate setup for "${rateSetup.productName}"? This cannot be undone.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Delete', style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
+      initialDate: current,
+      firstDate: DateTime(current.year - 5),
+      lastDate: DateTime(current.year + 5),
     );
-    if (confirmed != true) return;
+    if (picked != null) setState(() => _endDates[productId] = picked);
+  }
 
+  Future<void> _save(int productId) async {
+    final customer = _selectedCustomer;
+    if (customer == null) return;
+    setState(() => _saving.add(productId));
     try {
-      await _customerRateSetupService.delete(rateSetup.customerRateSetupId);
-      _runSearch(_searchController.text);
+      await _customerRateSetupService.upsert(
+        customerId: customer.customerId,
+        productId: productId,
+        discountPercentage: double.tryParse(_discountControllers[productId]?.text.trim() ?? ''),
+        startDate: _startDates[productId] ?? DateTime.now(),
+        endDate: _endDates[productId],
+        active: _actives[productId] ?? false,
+      );
+      if (!mounted) return;
+      showWebMessage(context, 'Rate setup saved.');
     } on CustomerRateSetupServiceException catch (e) {
       if (!mounted) return;
       showWebMessage(context, e.message);
+    } finally {
+      if (mounted) setState(() => _saving.remove(productId));
     }
   }
 
@@ -132,11 +165,7 @@ class _CustomerRateSetupWebScreenState extends State<CustomerRateSetupWebScreen>
                 child: InkWell(
                   onTap: _pickCustomer,
                   child: InputDecorator(
-                    decoration: const InputDecoration(
-                      labelText: 'Customer',
-                      filled: true,
-                      fillColor: Colors.white,
-                    ),
+                    decoration: const InputDecoration(labelText: 'Customer', filled: true, fillColor: Colors.white),
                     child: Text(customer == null ? 'Click to select a customer' : '${customer.customerName}  (${customer.mobileNo})'),
                   ),
                 ),
@@ -156,12 +185,6 @@ class _CustomerRateSetupWebScreenState extends State<CustomerRateSetupWebScreen>
                     onChanged: _onChanged,
                   ),
                 ),
-              const Spacer(),
-              FilledButton.icon(
-                onPressed: customer == null ? null : _addNew,
-                icon: const Icon(Icons.add),
-                label: const Text('Add Customer Rate'),
-              ),
             ],
           ),
           const SizedBox(height: 16),
@@ -173,45 +196,57 @@ class _CustomerRateSetupWebScreenState extends State<CustomerRateSetupWebScreen>
               margin: EdgeInsets.zero,
               child: customer == null
                   ? const Center(child: Text('Select a customer to manage their rates.'))
-                  : _results.isEmpty && !_loading
-                      ? const Center(child: Text('No rate setups found for this customer.'))
+                  : _rows.isEmpty && !_loading
+                      ? const Center(child: Text('No products found.'))
                       : SingleChildScrollView(
                           child: DataTable(
                             headingRowColor: WidgetStateProperty.all(MysColors.bgLight),
                             columns: const [
                               DataColumn(label: Text('Product')),
                               DataColumn(label: Text('MRP'), numeric: true),
-                              DataColumn(label: Text('Rate'), numeric: true),
                               DataColumn(label: Text('Discount %'), numeric: true),
+                              DataColumn(label: Text('Rate'), numeric: true),
                               DataColumn(label: Text('Start')),
                               DataColumn(label: Text('End')),
-                              DataColumn(label: Text('Actions')),
+                              DataColumn(label: Text('Active')),
+                              DataColumn(label: Text('')),
                             ],
                             rows: [
-                              for (final rateSetup in _results)
+                              for (final row in _rows)
                                 DataRow(
                                   cells: [
-                                    DataCell(Text(rateSetup.productName)),
-                                    DataCell(Text(rateSetup.mrp.toStringAsFixed(2))),
-                                    DataCell(Text(rateSetup.rate.toStringAsFixed(2))),
-                                    DataCell(Text(rateSetup.discountPercentage?.toStringAsFixed(2) ?? '-')),
-                                    DataCell(Text(_dateFormat.format(rateSetup.startDate))),
-                                    DataCell(Text(rateSetup.endDate == null ? 'Ongoing' : _dateFormat.format(rateSetup.endDate!))),
-                                    DataCell(Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          icon: const Icon(Icons.edit_outlined, size: 20),
-                                          tooltip: 'Edit',
-                                          onPressed: () => _edit(rateSetup),
-                                        ),
-                                        IconButton(
-                                          icon: const Icon(Icons.delete_outline, size: 20, color: Colors.red),
-                                          tooltip: 'Delete',
-                                          onPressed: () => _delete(rateSetup),
-                                        ),
-                                      ],
+                                    DataCell(Text(row.productName)),
+                                    DataCell(Text(row.mrp.toStringAsFixed(2))),
+                                    DataCell(SizedBox(
+                                      width: 90,
+                                      child: TextField(
+                                        controller: _discountControllers[row.productId],
+                                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                        decoration: const InputDecoration(isDense: true),
+                                        onChanged: (_) => setState(() {}),
+                                      ),
                                     )),
+                                    DataCell(Text(_rateFor(row).toStringAsFixed(2))),
+                                    DataCell(InkWell(
+                                      onTap: () => _pickStartDate(row.productId),
+                                      child: Text(_dateFormat.format(_startDates[row.productId] ?? row.startDate)),
+                                    )),
+                                    DataCell(InkWell(
+                                      onTap: () => _pickEndDate(row.productId),
+                                      child: Text(
+                                          _endDates[row.productId] == null ? 'Ongoing' : _dateFormat.format(_endDates[row.productId]!)),
+                                    )),
+                                    DataCell(Checkbox(
+                                      value: _actives[row.productId] ?? false,
+                                      onChanged: (v) => setState(() => _actives[row.productId] = v ?? false),
+                                    )),
+                                    DataCell(_saving.contains(row.productId)
+                                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                                        : IconButton(
+                                            icon: const Icon(Icons.save_outlined, size: 20),
+                                            tooltip: 'Save',
+                                            onPressed: () => _save(row.productId),
+                                          )),
                                   ],
                                 ),
                             ],

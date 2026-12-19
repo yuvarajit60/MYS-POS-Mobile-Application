@@ -6,7 +6,8 @@ public record ProductDto(
     decimal Mrp,
     decimal Rate,
     decimal SalesCgstPercentage,
-    decimal SalesSgstPercentage);
+    decimal SalesSgstPercentage,
+    bool IsMachine);
 
 public record ProductDetailDto(
     int ProductId,
@@ -18,7 +19,8 @@ public record ProductDetailDto(
     string BrandName,
     int TypeId,
     string TypeName,
-    decimal SalesGstPercentage);
+    decimal SalesGstPercentage,
+    bool IsMachine);
 
 public record ProductGroupDto(int ProductGroupId, string ProductGroupName);
 
@@ -32,7 +34,8 @@ public record CreateProductRequest(
     int ProductGroupId,
     int BrandId,
     int TypeId,
-    decimal SalesGstPercentage);
+    decimal SalesGstPercentage,
+    bool IsMachine);
 
 public record UpdateProductRequest(
     string ProductName,
@@ -40,4 +43,5 @@ public record UpdateProductRequest(
     int ProductGroupId,
     int BrandId,
     int TypeId,
-    decimal SalesGstPercentage);
+    decimal SalesGstPercentage,
+    bool IsMachine);

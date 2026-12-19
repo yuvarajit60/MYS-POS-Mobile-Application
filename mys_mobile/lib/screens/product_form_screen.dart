@@ -37,6 +37,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   ProductGroup? _selectedGroup;
   Brand? _selectedBrand;
   ProductType? _selectedType;
+  bool _isMachine = false;
   bool _saving = false;
   bool _deleting = false;
 
@@ -50,6 +51,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       _selectedGroup = ProductGroup(productGroupId: editing.productGroupId, productGroupName: editing.productGroupName);
       _selectedBrand = Brand(brandId: editing.brandId, brandName: editing.brandName);
       _selectedType = ProductType(typeId: editing.typeId, typeName: editing.typeName);
+      _isMachine = editing.isMachine;
     }
   }
 
@@ -107,6 +109,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               brand: _selectedBrand!,
               type: _selectedType!,
               salesGstPercentage: gst,
+              isMachine: _isMachine,
             )
           : await _productService.create(
               productName: productName,
@@ -115,6 +118,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               brand: _selectedBrand!,
               type: _selectedType!,
               salesGstPercentage: gst,
+              isMachine: _isMachine,
             );
       if (!mounted) return;
       Navigator.of(context).pop<Product>(product);
@@ -239,7 +243,16 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   return double.tryParse(v.trim()) == null ? 'Enter a valid number' : null;
                 },
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                value: _isMachine,
+                onChanged: (v) => setState(() => _isMachine = v ?? false),
+                title: const Text('Machine'),
+                subtitle: const Text('Shows only in Trip Entry instead of Sales Order'),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+              ),
+              const SizedBox(height: 16),
               FilledButton(
                 onPressed: busy ? null : _save,
                 style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),

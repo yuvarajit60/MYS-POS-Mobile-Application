@@ -6,26 +6,20 @@ namespace AMSEL.MobileApi.Services;
 
 public interface ICustomerRateSetupService
 {
-    Task<IReadOnlyList<CustomerRateSetupDto>> SearchAsync(int customerId, string? search);
-    Task<CustomerRateSetupDto?> GetByIdAsync(int customerRateSetupId);
-    Task<CustomerRateSetupDto> CreateAsync(UpsertCustomerRateSetupRequest request, int userId);
-    Task<CustomerRateSetupDto> UpdateAsync(int customerRateSetupId, UpsertCustomerRateSetupRequest request, int userId);
-    Task<bool> DeleteAsync(int customerRateSetupId);
-}
-
-public class OverlappingCustomerRateSetupException : Exception
-{
-    public OverlappingCustomerRateSetupException()
-        : base("This customer already has a rate set up for this product for an overlapping period.") { }
+    Task<IReadOnlyList<CustomerRateSetupRowDto>> SearchAllAsync(int customerId, string? search);
+    Task<CustomerRateSetupRowDto> UpsertAsync(int customerId, int productId, UpsertCustomerRateSetupRowRequest request, int userId);
 }
 
 /// <summary>
-/// Per-customer override of RateSetupService's general price list — same
-/// date-ranged/overlap-check shape, scoped to (CustomerId, ProductId)
-/// instead of just ProductId.
+/// Per-customer override of RateSetupService's general price list — exactly
+/// one row per (CustomerId, ProductId) in dbo.CUSTOMER_RATE_SETUP, same
+/// bulk-grid-of-every-product editing shape and Active=STATUS mapping. See
+/// RateSetupService for the full rationale.
 /// </summary>
 public class CustomerRateSetupService : ICustomerRateSetupService
 {
+    private record ProductMrpName(decimal Mrp, string ProductName);
+
     private readonly ISqlConnectionFactory _connectionFactory;
 
     public CustomerRateSetupService(ISqlConnectionFactory connectionFactory)
@@ -33,124 +27,73 @@ public class CustomerRateSetupService : ICustomerRateSetupService
         _connectionFactory = connectionFactory;
     }
 
-    private const string SelectColumns = """
-        SELECT CRS.CUSTOMERRATESETUPID AS CustomerRateSetupId,
-               CRS.CUSTOMERID AS CustomerId, C.CUSTOMERNAME AS CustomerName,
-               CRS.PRODUCTID AS ProductId, P.PRODUCTNAME AS ProductName, P.MRP AS Mrp,
-               CRS.RATE AS Rate, CRS.DISCOUNTPERCENTAGE AS DiscountPercentage,
-               CRS.STARTDATE AS StartDate, CRS.ENDDATE AS EndDate
-        FROM CUSTOMER_RATE_SETUP CRS
-        JOIN CUSTOMER C ON C.CUSTOMERID = CRS.CUSTOMERID
-        JOIN PRODUCT P ON P.PRODUCTID = CRS.PRODUCTID
-        """;
-
-    public async Task<IReadOnlyList<CustomerRateSetupDto>> SearchAsync(int customerId, string? search)
+    public async Task<IReadOnlyList<CustomerRateSetupRowDto>> SearchAllAsync(int customerId, string? search)
     {
         using var connection = _connectionFactory.CreateConnection();
         var like = $"%{search}%";
-        var rows = await connection.QueryAsync<CustomerRateSetupDto>(
-            $"""
-            {SelectColumns}
-            WHERE CRS.STATUS = 1 AND CRS.CUSTOMERID = @CustomerId
+        var rows = await connection.QueryAsync<CustomerRateSetupRowDto>(
+            """
+            SELECT P.PRODUCTID AS ProductId, P.PRODUCTNAME AS ProductName, P.MRP AS Mrp,
+                   CRS.DISCOUNTPERCENTAGE AS DiscountPercentage,
+                   COALESCE(CRS.RATE, P.MRP) AS Rate,
+                   COALESCE(CRS.STARTDATE, CAST(GETDATE() AS DATE)) AS StartDate,
+                   CRS.ENDDATE AS EndDate,
+                   CAST(ISNULL(CRS.STATUS, 0) AS BIT) AS Active
+            FROM PRODUCT P
+            LEFT JOIN CUSTOMER_RATE_SETUP CRS ON CRS.PRODUCTID = P.PRODUCTID AND CRS.CUSTOMERID = @CustomerId
+            WHERE P.STATUS = 1
               AND (@Search IS NULL OR P.PRODUCTNAME LIKE @Like)
-            ORDER BY P.PRODUCTNAME, CRS.STARTDATE DESC
+            ORDER BY P.PRODUCTNAME
             """,
             new { CustomerId = customerId, Search = search, Like = like });
 
         return rows.ToList();
     }
 
-    public async Task<CustomerRateSetupDto?> GetByIdAsync(int customerRateSetupId)
-    {
-        using var connection = _connectionFactory.CreateConnection();
-        return await connection.QueryFirstOrDefaultAsync<CustomerRateSetupDto>(
-            $"{SelectColumns}\nWHERE CRS.CUSTOMERRATESETUPID = @CustomerRateSetupId",
-            new { CustomerRateSetupId = customerRateSetupId });
-    }
-
-    private async Task<bool> OverlappingRateSetupExistsAsync(
-        Microsoft.Data.SqlClient.SqlConnection connection, int customerId, int productId,
-        DateTime startDate, DateTime? endDate, int? excludingCustomerRateSetupId, Microsoft.Data.SqlClient.SqlTransaction? transaction = null)
-    {
-        var count = await connection.ExecuteScalarAsync<int>(
-            """
-            SELECT COUNT(*) FROM CUSTOMER_RATE_SETUP
-            WHERE CUSTOMERID = @CustomerId AND PRODUCTID = @ProductId AND STATUS = 1
-              AND (@ExcludingCustomerRateSetupId IS NULL OR CUSTOMERRATESETUPID <> @ExcludingCustomerRateSetupId)
-              AND STARTDATE <= ISNULL(@EndDate, '9999-12-31')
-              AND ISNULL(ENDDATE, '9999-12-31') >= @StartDate
-            """,
-            new
-            {
-                CustomerId = customerId,
-                ProductId = productId,
-                ExcludingCustomerRateSetupId = excludingCustomerRateSetupId,
-                StartDate = startDate,
-                EndDate = endDate,
-            },
-            transaction);
-
-        return count > 0;
-    }
-
-    public async Task<CustomerRateSetupDto> CreateAsync(UpsertCustomerRateSetupRequest request, int userId)
+    public async Task<CustomerRateSetupRowDto> UpsertAsync(int customerId, int productId, UpsertCustomerRateSetupRowRequest request, int userId)
     {
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var transaction = connection.BeginTransaction();
 
-        if (await OverlappingRateSetupExistsAsync(connection, request.CustomerId, request.ProductId, request.StartDate, request.EndDate, null, transaction))
-            throw new OverlappingCustomerRateSetupException();
+        var product = await connection.QueryFirstOrDefaultAsync<ProductMrpName>(
+            "SELECT MRP, PRODUCTNAME FROM PRODUCT WHERE PRODUCTID = @ProductId", new { ProductId = productId }, transaction);
+        if (product is null)
+            throw new InvalidOperationException($"Product {productId} was not found.");
 
-        var customerRateSetupId = await connection.QuerySingleAsync<int>(
-            """
-            INSERT INTO CUSTOMER_RATE_SETUP
-                (CUSTOMERID, PRODUCTID, RATE, DISCOUNTPERCENTAGE, STARTDATE, ENDDATE, CREATEDUSERID, CREATEDDATETIME)
-            OUTPUT INSERTED.CUSTOMERRATESETUPID
-            VALUES
-                (@CustomerId, @ProductId, @Rate, @DiscountPercentage, @StartDate, @EndDate, @UserId, GETDATE())
-            """,
-            new { request.CustomerId, request.ProductId, request.Rate, request.DiscountPercentage, request.StartDate, request.EndDate, UserId = userId },
-            transaction);
+        var rate = request.DiscountPercentage is { } discount ? product.Mrp * (1 - discount / 100m) : product.Mrp;
 
-        transaction.Commit();
+        var existingId = await connection.ExecuteScalarAsync<int?>(
+            "SELECT CUSTOMERRATESETUPID FROM CUSTOMER_RATE_SETUP WHERE CUSTOMERID = @CustomerId AND PRODUCTID = @ProductId",
+            new { CustomerId = customerId, ProductId = productId }, transaction);
 
-        return (await GetByIdAsync(customerRateSetupId))!;
-    }
-
-    public async Task<CustomerRateSetupDto> UpdateAsync(int customerRateSetupId, UpsertCustomerRateSetupRequest request, int userId)
-    {
-        using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync();
-        using var transaction = connection.BeginTransaction();
-
-        if (await OverlappingRateSetupExistsAsync(connection, request.CustomerId, request.ProductId, request.StartDate, request.EndDate, customerRateSetupId, transaction))
-            throw new OverlappingCustomerRateSetupException();
-
-        await connection.ExecuteAsync(
-            """
-            UPDATE CUSTOMER_RATE_SETUP
-            SET CUSTOMERID = @CustomerId, PRODUCTID = @ProductId, RATE = @Rate, DISCOUNTPERCENTAGE = @DiscountPercentage,
-                STARTDATE = @StartDate, ENDDATE = @EndDate,
-                MODIFIEDUSERID = @UserId, MODIFIEDDATETIME = GETDATE()
-            WHERE CUSTOMERRATESETUPID = @CustomerRateSetupId
-            """,
-            new { CustomerRateSetupId = customerRateSetupId, request.CustomerId, request.ProductId, request.Rate, request.DiscountPercentage, request.StartDate, request.EndDate, UserId = userId },
-            transaction);
+        if (existingId is null)
+        {
+            await connection.ExecuteAsync(
+                """
+                INSERT INTO CUSTOMER_RATE_SETUP
+                    (CUSTOMERID, PRODUCTID, RATE, DISCOUNTPERCENTAGE, STARTDATE, ENDDATE, STATUS, CREATEDUSERID, CREATEDDATETIME)
+                VALUES
+                    (@CustomerId, @ProductId, @Rate, @DiscountPercentage, @StartDate, @EndDate, @Active, @UserId, GETDATE())
+                """,
+                new { CustomerId = customerId, ProductId = productId, Rate = rate, request.DiscountPercentage, request.StartDate, request.EndDate, request.Active, UserId = userId },
+                transaction);
+        }
+        else
+        {
+            await connection.ExecuteAsync(
+                """
+                UPDATE CUSTOMER_RATE_SETUP
+                SET RATE = @Rate, DISCOUNTPERCENTAGE = @DiscountPercentage, STARTDATE = @StartDate, ENDDATE = @EndDate,
+                    STATUS = @Active, MODIFIEDUSERID = @UserId, MODIFIEDDATETIME = GETDATE()
+                WHERE CUSTOMERRATESETUPID = @CustomerRateSetupId
+                """,
+                new { CustomerRateSetupId = existingId, Rate = rate, request.DiscountPercentage, request.StartDate, request.EndDate, request.Active, UserId = userId },
+                transaction);
+        }
 
         transaction.Commit();
 
-        return (await GetByIdAsync(customerRateSetupId))!;
-    }
-
-    /// <summary>Soft delete (STATUS=0) — keeps the row for audit/history instead of removing it.</summary>
-    public async Task<bool> DeleteAsync(int customerRateSetupId)
-    {
-        using var connection = _connectionFactory.CreateConnection();
-        var rowsAffected = await connection.ExecuteAsync(
-            "UPDATE CUSTOMER_RATE_SETUP SET STATUS = 0 WHERE CUSTOMERRATESETUPID = @CustomerRateSetupId AND STATUS = 1",
-            new { CustomerRateSetupId = customerRateSetupId });
-
-        return rowsAffected > 0;
+        return new CustomerRateSetupRowDto(productId, product.ProductName, product.Mrp, request.DiscountPercentage, rate, request.StartDate, request.EndDate, request.Active);
     }
 }

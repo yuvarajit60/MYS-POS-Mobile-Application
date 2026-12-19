@@ -131,7 +131,7 @@ class _ManageProductsScreenState extends State<ManageProductsScreen> {
                       final product = _results[index];
                       return ListTile(
                         title: Text(product.productName),
-                        subtitle: Text('MRP: ${product.mrp.toStringAsFixed(2)}'),
+                        subtitle: Text('MRP: ${product.mrp.toStringAsFixed(2)}${product.isMachine ? '  •  Machine' : ''}'),
                         onTap: () => _edit(product),
                         trailing: IconButton(
                           icon: const Icon(Icons.delete_outline, color: Colors.red),

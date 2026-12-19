@@ -19,46 +19,19 @@ public class CustomerRateSetupController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<CustomerRateSetupDto>>> Search([FromQuery] int customerId, [FromQuery] string? search)
-        => Ok(await _customerRateSetupService.SearchAsync(customerId, search));
+    public async Task<ActionResult<IReadOnlyList<CustomerRateSetupRowDto>>> SearchAll([FromQuery] int customerId, [FromQuery] string? search)
+        => Ok(await _customerRateSetupService.SearchAllAsync(customerId, search));
 
-    [HttpGet("{customerRateSetupId:int}")]
-    public async Task<ActionResult<CustomerRateSetupDto>> GetById(int customerRateSetupId)
-    {
-        var rateSetup = await _customerRateSetupService.GetByIdAsync(customerRateSetupId);
-        return rateSetup is null ? NotFound() : Ok(rateSetup);
-    }
-
-    [HttpPost]
-    public async Task<ActionResult<CustomerRateSetupDto>> Create(UpsertCustomerRateSetupRequest request)
+    [HttpPut("{customerId:int}/{productId:int}")]
+    public async Task<ActionResult<CustomerRateSetupRowDto>> Upsert(int customerId, int productId, UpsertCustomerRateSetupRowRequest request)
     {
         try
         {
-            return Ok(await _customerRateSetupService.CreateAsync(request, User.GetUserId()));
+            return Ok(await _customerRateSetupService.UpsertAsync(customerId, productId, request, User.GetUserId()));
         }
-        catch (OverlappingCustomerRateSetupException ex)
+        catch (InvalidOperationException ex)
         {
-            return Conflict(new { message = ex.Message });
+            return NotFound(new { message = ex.Message });
         }
-    }
-
-    [HttpPut("{customerRateSetupId:int}")]
-    public async Task<ActionResult<CustomerRateSetupDto>> Update(int customerRateSetupId, UpsertCustomerRateSetupRequest request)
-    {
-        try
-        {
-            return Ok(await _customerRateSetupService.UpdateAsync(customerRateSetupId, request, User.GetUserId()));
-        }
-        catch (OverlappingCustomerRateSetupException ex)
-        {
-            return Conflict(new { message = ex.Message });
-        }
-    }
-
-    [HttpDelete("{customerRateSetupId:int}")]
-    public async Task<IActionResult> Delete(int customerRateSetupId)
-    {
-        var deleted = await _customerRateSetupService.DeleteAsync(customerRateSetupId);
-        return deleted ? NoContent() : NotFound();
     }
 }

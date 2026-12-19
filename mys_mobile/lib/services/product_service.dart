@@ -12,10 +12,11 @@ class ProductServiceException implements Exception {
 }
 
 class ProductService {
-  Future<List<Product>> search(String query, {int? customerId}) async {
+  Future<List<Product>> search(String query, {int? customerId, bool? isMachine}) async {
     final response = await ApiClient.instance.dio.get('/api/products', queryParameters: {
       'search': query,
       'customerId': ?customerId,
+      'isMachine': ?isMachine,
     });
     return (response.data as List).map((e) => Product.fromJson(e as Map<String, dynamic>)).toList();
   }
@@ -36,6 +37,7 @@ class ProductService {
     required Brand brand,
     required ProductType type,
     required double salesGstPercentage,
+    required bool isMachine,
   }) async {
     try {
       final response = await ApiClient.instance.dio.post('/api/products', data: {
@@ -45,6 +47,7 @@ class ProductService {
         'brandId': brand.brandId,
         'typeId': type.typeId,
         'salesGstPercentage': salesGstPercentage,
+        'isMachine': isMachine,
       });
       return Product.fromJson(response.data as Map<String, dynamic>);
     } on DioException catch (e) {
@@ -60,6 +63,7 @@ class ProductService {
     required Brand brand,
     required ProductType type,
     required double salesGstPercentage,
+    required bool isMachine,
   }) async {
     try {
       final response = await ApiClient.instance.dio.put('/api/products/$productId', data: {
@@ -69,6 +73,7 @@ class ProductService {
         'brandId': brand.brandId,
         'typeId': type.typeId,
         'salesGstPercentage': salesGstPercentage,
+        'isMachine': isMachine,
       });
       return Product.fromJson(response.data as Map<String, dynamic>);
     } on DioException catch (e) {

@@ -19,46 +19,19 @@ public class RateSetupController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<RateSetupDto>>> Search([FromQuery] string? search)
-        => Ok(await _rateSetupService.SearchAsync(search));
+    public async Task<ActionResult<IReadOnlyList<RateSetupRowDto>>> SearchAll([FromQuery] string? search)
+        => Ok(await _rateSetupService.SearchAllAsync(search));
 
-    [HttpGet("{rateSetupId:int}")]
-    public async Task<ActionResult<RateSetupDto>> GetById(int rateSetupId)
-    {
-        var rateSetup = await _rateSetupService.GetByIdAsync(rateSetupId);
-        return rateSetup is null ? NotFound() : Ok(rateSetup);
-    }
-
-    [HttpPost]
-    public async Task<ActionResult<RateSetupDto>> Create(UpsertRateSetupRequest request)
+    [HttpPut("{productId:int}")]
+    public async Task<ActionResult<RateSetupRowDto>> Upsert(int productId, UpsertRateSetupRowRequest request)
     {
         try
         {
-            return Ok(await _rateSetupService.CreateAsync(request, User.GetUserId()));
+            return Ok(await _rateSetupService.UpsertAsync(productId, request, User.GetUserId()));
         }
-        catch (OverlappingRateSetupException ex)
+        catch (InvalidOperationException ex)
         {
-            return Conflict(new { message = ex.Message });
+            return NotFound(new { message = ex.Message });
         }
-    }
-
-    [HttpPut("{rateSetupId:int}")]
-    public async Task<ActionResult<RateSetupDto>> Update(int rateSetupId, UpsertRateSetupRequest request)
-    {
-        try
-        {
-            return Ok(await _rateSetupService.UpdateAsync(rateSetupId, request, User.GetUserId()));
-        }
-        catch (OverlappingRateSetupException ex)
-        {
-            return Conflict(new { message = ex.Message });
-        }
-    }
-
-    [HttpDelete("{rateSetupId:int}")]
-    public async Task<IActionResult> Delete(int rateSetupId)
-    {
-        var deleted = await _rateSetupService.DeleteAsync(rateSetupId);
-        return deleted ? NoContent() : NotFound();
     }
 }

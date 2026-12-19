@@ -147,6 +147,7 @@ class _ProductMasterWebScreenState extends State<ProductMasterWebScreen> {
                           DataColumn(label: Text('Rate'), numeric: true),
                           DataColumn(label: Text('CGST %'), numeric: true),
                           DataColumn(label: Text('SGST %'), numeric: true),
+                          DataColumn(label: Text('Machine')),
                           DataColumn(label: Text('Actions')),
                         ],
                         rows: [
@@ -157,6 +158,7 @@ class _ProductMasterWebScreenState extends State<ProductMasterWebScreen> {
                                 DataCell(Text(product.rate.toStringAsFixed(2))),
                                 DataCell(Text(product.salesCgstPercentage.toStringAsFixed(2))),
                                 DataCell(Text(product.salesSgstPercentage.toStringAsFixed(2))),
+                                DataCell(product.isMachine ? const Icon(Icons.check, size: 18, color: MysColors.green500) : const SizedBox.shrink()),
                                 DataCell(Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
