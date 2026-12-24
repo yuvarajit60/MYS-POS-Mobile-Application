@@ -67,7 +67,7 @@ class _RateSetupRowTileState extends State<RateSetupRowTile> {
     final rate = double.tryParse(_rateController.text.trim());
     if (rate == null) return;
     final discount = (1 - rate / widget.mrp) * 100;
-    _discountController.text = discount.toStringAsFixed(2);
+    _discountController.text = discount.toStringAsFixed(4);
     setState(() {});
   }
 

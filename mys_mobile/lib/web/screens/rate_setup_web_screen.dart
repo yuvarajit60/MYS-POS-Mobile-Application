@@ -93,7 +93,7 @@ class _RateSetupWebScreenState extends State<RateSetupWebScreen> {
     final rate = double.tryParse(_rateControllers[row.productId]?.text.trim() ?? '');
     if (rate == null) return;
     final discount = (1 - rate / row.mrp) * 100;
-    _discountControllers[row.productId]?.text = discount.toStringAsFixed(2);
+    _discountControllers[row.productId]?.text = discount.toStringAsFixed(4);
     setState(() {});
   }
 
