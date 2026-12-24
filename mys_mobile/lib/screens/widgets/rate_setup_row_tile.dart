@@ -3,12 +3,15 @@ import 'package:intl/intl.dart';
 
 /// One editable row in a Rate Setup grid (general or customer-specific —
 /// both use this same tile, just pointed at a different upsert callback).
-/// Edits (Discount%/Start/End/Active) are local until the Save button is
-/// tapped, which calls [onSave] with the current field values; Rate is
-/// recomputed live from [mrp] and the Discount% field so the admin sees the
-/// effective price before saving. A blank Discount% means no discount —
-/// Rate falls back to MRP, matching how Sales Order/Trip Entry resolve it
-/// when no rate setup row exists at all.
+/// Edits (Discount%/Rate/Start/End/Active) are local until the Save button
+/// is tapped, which calls [onSave] with the current Discount% (the only
+/// thing the backend ever persists — see RateSetupService.UpsertAsync,
+/// which always derives RATE from MRP/DiscountPercentage server-side).
+/// Discount% and Rate are two-way bound: editing one recomputes the other
+/// from [mrp] (Rate = MRP x (1 - discount/100), discount = (1 - Rate/MRP) x
+/// 100), so whichever the admin typed last is what actually gets saved. A
+/// blank Discount% means no discount — Rate falls back to MRP, matching how
+/// Sales Order/Trip Entry resolve it when no rate setup row exists at all.
 class RateSetupRowTile extends StatefulWidget {
   final String productName;
   final double mrp;
@@ -35,6 +38,7 @@ class RateSetupRowTile extends StatefulWidget {
 
 class _RateSetupRowTileState extends State<RateSetupRowTile> {
   late final _discountController = TextEditingController(text: widget.initialDiscountPercentage?.toString());
+  late final _rateController = TextEditingController(text: _initialRate.toStringAsFixed(2));
   static final _dateFormat = DateFormat('dd-MMM-yyyy');
 
   late DateTime _startDate = widget.initialStartDate;
@@ -42,10 +46,29 @@ class _RateSetupRowTileState extends State<RateSetupRowTile> {
   late bool _active = widget.initialActive;
   bool _saving = false;
 
-  double get _rate {
-    final discount = double.tryParse(_discountController.text.trim());
+  double get _initialRate {
+    final discount = widget.initialDiscountPercentage;
     if (discount == null) return widget.mrp;
     return widget.mrp * (1 - discount / 100);
+  }
+
+  /// Discount% changed — recompute Rate from MRP (never touches the
+  /// discount text itself, so no feedback loop with [_onRateChanged]).
+  void _onDiscountChanged(String _) {
+    final discount = double.tryParse(_discountController.text.trim());
+    final rate = discount == null ? widget.mrp : widget.mrp * (1 - discount / 100);
+    _rateController.text = rate.toStringAsFixed(2);
+    setState(() {});
+  }
+
+  /// Rate changed — reverse-compute the Discount% that produces it from MRP.
+  void _onRateChanged(String _) {
+    if (widget.mrp == 0) return;
+    final rate = double.tryParse(_rateController.text.trim());
+    if (rate == null) return;
+    final discount = (1 - rate / widget.mrp) * 100;
+    _discountController.text = discount.toStringAsFixed(2);
+    setState(() {});
   }
 
   Future<void> _pickStartDate() async {
@@ -80,6 +103,7 @@ class _RateSetupRowTileState extends State<RateSetupRowTile> {
   @override
   void dispose() {
     _discountController.dispose();
+    _rateController.dispose();
     super.dispose();
   }
 
@@ -108,14 +132,16 @@ class _RateSetupRowTileState extends State<RateSetupRowTile> {
                     controller: _discountController,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(isDense: true, labelText: 'Discount %'),
-                    onChanged: (_) => setState(() {}),
+                    onChanged: _onDiscountChanged,
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: InputDecorator(
+                  child: TextFormField(
+                    controller: _rateController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(isDense: true, labelText: 'Rate'),
-                    child: Text(_rate.toStringAsFixed(2)),
+                    onChanged: _onRateChanged,
                   ),
                 ),
               ],

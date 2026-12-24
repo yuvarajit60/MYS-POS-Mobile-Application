@@ -27,6 +27,7 @@ class _RateSetupWebScreenState extends State<RateSetupWebScreen> {
   bool _loading = false;
 
   final Map<int, TextEditingController> _discountControllers = {};
+  final Map<int, TextEditingController> _rateControllers = {};
   final Map<int, DateTime> _startDates = {};
   final Map<int, DateTime?> _endDates = {};
   final Map<int, bool> _actives = {};
@@ -45,6 +46,9 @@ class _RateSetupWebScreenState extends State<RateSetupWebScreen> {
     for (final controller in _discountControllers.values) {
       controller.dispose();
     }
+    for (final controller in _rateControllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -57,16 +61,40 @@ class _RateSetupWebScreenState extends State<RateSetupWebScreen> {
     for (final controller in _discountControllers.values) {
       controller.dispose();
     }
+    for (final controller in _rateControllers.values) {
+      controller.dispose();
+    }
     _discountControllers.clear();
+    _rateControllers.clear();
     _startDates.clear();
     _endDates.clear();
     _actives.clear();
     for (final row in rows) {
       _discountControllers[row.productId] = TextEditingController(text: row.discountPercentage?.toString());
+      _rateControllers[row.productId] = TextEditingController(text: row.rate.toStringAsFixed(2));
       _startDates[row.productId] = row.startDate;
       _endDates[row.productId] = row.endDate;
       _actives[row.productId] = row.active;
     }
+  }
+
+  /// Discount% changed — recompute Rate from MRP (never touches the
+  /// discount text itself, so no feedback loop with [_onRateChanged]).
+  void _onDiscountChanged(RateSetupRow row) {
+    final discount = double.tryParse(_discountControllers[row.productId]?.text.trim() ?? '');
+    final rate = discount == null ? row.mrp : row.mrp * (1 - discount / 100);
+    _rateControllers[row.productId]?.text = rate.toStringAsFixed(2);
+    setState(() {});
+  }
+
+  /// Rate changed — reverse-compute the Discount% that produces it from MRP.
+  void _onRateChanged(RateSetupRow row) {
+    if (row.mrp == 0) return;
+    final rate = double.tryParse(_rateControllers[row.productId]?.text.trim() ?? '');
+    if (rate == null) return;
+    final discount = (1 - rate / row.mrp) * 100;
+    _discountControllers[row.productId]?.text = discount.toStringAsFixed(2);
+    setState(() {});
   }
 
   Future<void> _runSearch(String query) async {
@@ -83,12 +111,6 @@ class _RateSetupWebScreenState extends State<RateSetupWebScreen> {
       if (!mounted) return;
       setState(() => _loading = false);
     }
-  }
-
-  double _rateFor(RateSetupRow row) {
-    final discount = double.tryParse(_discountControllers[row.productId]?.text.trim() ?? '');
-    if (discount == null) return row.mrp;
-    return row.mrp * (1 - discount / 100);
   }
 
   Future<void> _pickStartDate(int productId) async {
@@ -188,10 +210,18 @@ class _RateSetupWebScreenState extends State<RateSetupWebScreen> {
                                     controller: _discountControllers[row.productId],
                                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                     decoration: const InputDecoration(isDense: true),
-                                    onChanged: (_) => setState(() {}),
+                                    onChanged: (_) => _onDiscountChanged(row),
                                   ),
                                 )),
-                                DataCell(Text(_rateFor(row).toStringAsFixed(2))),
+                                DataCell(SizedBox(
+                                  width: 90,
+                                  child: TextField(
+                                    controller: _rateControllers[row.productId],
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    decoration: const InputDecoration(isDense: true),
+                                    onChanged: (_) => _onRateChanged(row),
+                                  ),
+                                )),
                                 DataCell(InkWell(
                                   onTap: () => _pickStartDate(row.productId),
                                   child: Text(_dateFormat.format(_startDates[row.productId] ?? row.startDate)),
