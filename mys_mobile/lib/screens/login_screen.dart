@@ -15,6 +15,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _passwordFocusNode = FocusNode();
   final _authService = AuthService();
 
   bool _loading = false;
@@ -33,6 +34,8 @@ class _LoginScreenState extends State<LoginScreen> {
       Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const HomeRouter()));
     } on AuthException catch (e) {
       setState(() => _error = e.message);
+      _passwordController.selection = TextSelection(baseOffset: 0, extentOffset: _passwordController.text.length);
+      _passwordFocusNode.requestFocus();
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -46,6 +49,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _usernameController.dispose();
     _passwordController.dispose();
+    _passwordFocusNode.dispose();
     super.dispose();
   }
 
@@ -114,10 +118,13 @@ class _LoginScreenState extends State<LoginScreen> {
                         controller: _usernameController,
                         decoration: _fieldDecoration('User name'),
                         validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter your user name.' : null,
+                        textInputAction: TextInputAction.next,
+                        onFieldSubmitted: (_) => _passwordFocusNode.requestFocus(),
                       ),
                       const SizedBox(height: 16),
                       TextFormField(
                         controller: _passwordController,
+                        focusNode: _passwordFocusNode,
                         decoration: _fieldDecoration(
                           'Password',
                           suffixIcon: IconButton(
@@ -127,6 +134,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         obscureText: _obscurePassword,
                         validator: (v) => (v == null || v.isEmpty) ? 'Enter your password.' : null,
+                        textInputAction: TextInputAction.done,
+                        onFieldSubmitted: (_) {
+                          if (!_loading) _login();
+                        },
                       ),
                       if (_error != null) ...[
                         const SizedBox(height: 12),
